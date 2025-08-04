@@ -1,0 +1,46 @@
+server:
+  port: 8080
+
+spring:
+
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 30MB
+      max-request-size: 40MB
+
+  datasource:
+    url: jdbc:mysql://localhost:3306/eclipse?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    username: root
+    password: 12345678
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+
+  jpa:
+    database-platform: org.hibernate.dialect.MySQL8Dialect
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+
+jwt:
+  secret: Knre5SMm3NOoiZmR+gvApMHfKd4d+e94/crJWvIs+2DjO9eDf+VFRdakwtXNJ0ZpeTO5cXpiJ7qwyb6qPxiA1g==
+  expiration: 86400000
+
+cloud:
+  aws:
+    s3:
+      bucket: gitpolio-images
+    credentials:
+      access-key: AKIAYM7PN7XHJUQDOZYL
+      secret-key: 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
+    region:
+      static: ap-northeast-2
+
+logging:
+  level:
+    root: INFO
+    com.eclipse: DEBUG
