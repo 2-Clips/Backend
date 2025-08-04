@@ -15,7 +15,12 @@ public enum ErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "403", "금지된 요청입니다."),
     EMAIL_ALREADY_EXISTS(HttpStatus.CONFLICT, "USER4091", "이미 존재하는 이메일입니다."),
     PHONE_ALREADY_EXISTS(HttpStatus.CONFLICT, "USER4092", "이미 존재하는 전화번호입니다."),
-    NICKNAME_ALREADY_EXISTS(HttpStatus.CONFLICT, "USER4093", "이미 사용 중인 닉네임입니다.");
+    NICKNAME_ALREADY_EXISTS(HttpStatus.CONFLICT, "USER4093", "이미 사용 중인 닉네임입니다."),
+    STUDENT_ID_ALREADY_EXISTS(HttpStatus.CONFLICT, "USER4094", "이미 사용중인 학번입니다."),
+    MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER4041", "존재하지 않는 이메일입니다."),
+    INVALID_PASSWORD(HttpStatus.BAD_REQUEST, "MEMBER4042", "비밀번호가 맞지 않습니다."),
+    INVALID_JWT_TOKEN(HttpStatus.UNAUTHORIZED,"AUTH_001", "유효하지 않은 JWT 토큰입니다."),
+    MISSING_JWT_TOKEN(HttpStatus.UNAUTHORIZED,"AUTH_002", "쿠키에 accessToken이 존재하지 않습니다.");
 
     private final HttpStatus httpStatus;
     private final String code;

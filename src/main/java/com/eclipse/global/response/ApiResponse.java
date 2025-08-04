@@ -6,6 +6,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
+import org.springframework.http.ResponseEntity;
 
 @Getter
 @AllArgsConstructor(access = AccessLevel.PRIVATE)
@@ -30,6 +31,13 @@ public class ApiResponse<T> {
 
     public static <T> ApiResponse<T> onSuccessWithMessage(T data, String message) {
         return new ApiResponse<>(true, SuccessCode.OK.getCode(), message, data);
+    }
+
+    public static <T> ResponseEntity<ApiResponse<T>> toResponseEntity(SuccessCode code, T data) {
+        ApiResponse<T> body = ApiResponse.of(code, data);
+        return ResponseEntity
+                .status(code.getHttpStatus())
+                .body(body);
     }
 
     public static <T> ApiResponse<T> onFailure(String code, String message, T data) {
