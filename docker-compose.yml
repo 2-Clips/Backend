@@ -16,7 +16,7 @@ services:
     networks:
       - eclipse-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U user -d eclipse"]
+      test: ["CMD-SHELL", "pg_isready -U user -d 12345678"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -89,6 +89,7 @@ services:
         condition: service_started
       elasticsearch:
         condition: service_healthy
+
     environment:
       # DB 연결 정보 (컨테이너 내부 통신)
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/eclipse
