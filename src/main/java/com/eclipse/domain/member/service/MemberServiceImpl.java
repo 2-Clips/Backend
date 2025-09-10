@@ -9,6 +9,7 @@ import com.eclipse.domain.s3.S3UploadUtil;
 import com.eclipse.global.exception.ApiException;
 import com.eclipse.global.response.ErrorCode;
 import com.eclipse.global.security.JwtTokenProvider;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -111,4 +112,21 @@ public class MemberServiceImpl implements MemberService{
                 .build();
     }
 
-}
+    @PostConstruct
+    public void insertDummyMember() {
+        // 더미 회원 데이터 삽입
+        if (memberRepository.count() == 0) {
+            Member dummyMember = Member.builder()
+                    .name("더미 사용자")
+                    .email("dummy@dummy.com")
+                    .password(passwordEncoder.encode("dummyPassword"))
+                    .nickName("dummyUser")
+                    .school("더미대학교")
+                    .department("더미학부")
+                    .studentId("20230001")
+                    .profileImageUrl("https://example.com/dummy-profile.jpg")
+                    .build();
+            memberRepository.save(dummyMember);
+        }
+    }
+    }
