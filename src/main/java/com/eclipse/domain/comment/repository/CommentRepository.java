@@ -29,4 +29,6 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
   order by c.createdAt asc
 """)
     List<Comment> findVisibleByPostId(Long postId, int replyCount);
+
+    List<Comment> findByQnaIdAndDeletedAtIsNullOrderByCreatedAtAsc(Long qnaId);
 }

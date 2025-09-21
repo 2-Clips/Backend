@@ -16,6 +16,7 @@ import java.util.Set;
 public class CommentResponseDto {
     private Long id;
     private Long postId;
+    private Long qnaId;
     private Long parentId;
     private Long authorId;
     private String authorNickname;
@@ -30,7 +31,8 @@ public class CommentResponseDto {
     public static CommentResponseDto from(Comment comment) {
         return CommentResponseDto.builder()
                 .id(comment.getId())
-                .postId(comment.getPost().getId())
+                .postId(comment.getPost() != null ? comment.getPost().getId() : null)
+                .qnaId(comment.getQna() != null ? comment.getQna().getId() : null)
                 .parentId(comment.getParent() != null ? comment.getParent().getId() : null)
                 .authorId(comment.getMember().getId())
                 .authorNickname(comment.getMember().getNickName())
