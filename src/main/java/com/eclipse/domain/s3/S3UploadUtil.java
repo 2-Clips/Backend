@@ -30,6 +30,22 @@ public class S3UploadUtil {
         }
     }
 
+    @Async
+    public CompletableFuture<String> uploadVideoAsync(MultipartFile file, String pathPrefix, String defaultVideoUrl) {
+        if (file == null || file.isEmpty()) {
+            return CompletableFuture.completedFuture(defaultVideoUrl);
+        }
+
+        try {
+            String fileName = pathPrefix + "_" + System.currentTimeMillis();
+            return s3AsyncService.uploadFile(fileName, file.getBytes(), file.getContentType());
+        } catch (IOException e) {
+            CompletableFuture<String> failedFuture = new CompletableFuture<>();
+            failedFuture.completeExceptionally(new RuntimeException("파일 업로드 실패: " + e.getMessage()));
+            return failedFuture;
+        }
+    }
+
     public String uploadImageSync(MultipartFile file, String pathPrefix, String defaultImageUrl) {
         if (file == null || file.isEmpty()) {
             return defaultImageUrl;
