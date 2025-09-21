@@ -1,0 +1,149 @@
+services:
+  # PostgreSQL 데이터베이스
+  db:
+    image: postgres:15
+    container_name: eclipse-postgres
+    environment:
+      POSTGRES_DB: eclipse
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: 12345678
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8"
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+    networks:
+      - eclipse-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d 12345678"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis (캐싱용)
+  redis:
+    image: redis:7-alpine
+    container_name: eclipse-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+    networks:
+      - eclipse-network
+
+  # Elasticsearch
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: eclipse-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+      - http.cors.enabled=true
+      - http.cors.allow-origin="*"
+      - http.cors.allow-headers=X-Requested-With,X-Auth-Token,Content-Type,Content-Length,Authorization
+      - http.cors.allow-credentials=true
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    restart: unless-stopped
+    networks:
+      - eclipse-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # Kibana (Elasticsearch 관리용 - 선택사항)
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.11.0
+    container_name: eclipse-kibana
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - xpack.security.enabled=false
+    ports:
+      - "5601:5601"
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - eclipse-network
+
+  # Spring Boot 애플리케이션
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: eclipse-app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      elasticsearch:
+        condition: service_healthy
+
+    environment:
+      # DB 연결 정보 (컨테이너 내부 통신)
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/eclipse
+      SPRING_DATASOURCE_USERNAME: user
+      SPRING_DATASOURCE_PASSWORD: 12345678
+
+      # Redis 연결 정보
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+
+      # Elasticsearch 연결 정보
+      SPRING_ELASTICSEARCH_URIS: http://elasticsearch:9200
+
+      # JPA 설정
+      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_SHOW_SQL: true
+
+      # JVM 메모리 설정
+      JAVA_OPTS: "-Xms512m -Xmx1024m"
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    networks:
+      - eclipse-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8080/actuator/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  # pgAdmin (DB 관리용 - 선택사항)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: eclipse-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@eclipse.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    ports:
+      - "8081:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      - db
+    restart: unless-stopped
+    networks:
+      - eclipse-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  elasticsearch_data:
+  pgadmin_data:
+
+networks:
+  eclipse-network:
+    driver: bridge

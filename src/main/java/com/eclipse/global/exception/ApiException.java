@@ -1,5 +1,6 @@
-package com.eclipse.global.response;
+package com.eclipse.global.exception;
 
+import com.eclipse.global.response.ErrorCode;
 import lombok.Getter;
 
 @Getter

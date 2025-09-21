@@ -1,5 +1,7 @@
-package com.eclipse.global.response;
+package com.eclipse.global.exception;
 
+import com.eclipse.global.response.ApiResponse;
+import com.eclipse.global.response.ErrorCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -14,5 +16,4 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(errorCode.getHttpStatus())
                 .body(ApiResponse.onFailure(errorCode.getCode(), errorCode.getMessage(), e.getData()));
     }
-
 }
