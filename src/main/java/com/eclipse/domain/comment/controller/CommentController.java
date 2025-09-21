@@ -1,8 +1,6 @@
 package com.eclipse.domain.comment.controller;
 
-import com.eclipse.domain.comment.dto.CommentCreateDto;
-import com.eclipse.domain.comment.dto.CommentResponseDto;
-import com.eclipse.domain.comment.dto.CommentUpdateDto;
+import com.eclipse.domain.comment.dto.*;
 import com.eclipse.domain.comment.service.CommentService;
 import com.eclipse.global.response.ApiResponse;
 import com.eclipse.global.response.SuccessCode;
@@ -23,13 +21,24 @@ public class CommentController {
     private final CommentService commentService;
 
     //댓글 작성
-    @PostMapping("/{postId}")
+    @PostMapping("/post/{postId}")
     public ResponseEntity<ApiResponse<CommentResponseDto>> createComment(
             @AuthenticationPrincipal Long memberId,
             @PathVariable Long postId,
             @RequestBody @Valid CommentCreateDto commentRequest) {
         commentRequest.setPostId(postId); // 댓글이 속한 게시물 ID 설정
-        CommentResponseDto newComment = commentService.create(memberId, commentRequest);
+        CommentResponseDto newComment = commentService.createPostComments(memberId, commentRequest);
+        return ApiResponse.toResponseEntity(SuccessCode.CREATED, newComment);
+    }
+
+    //질문에 대한 댓글 작성
+    @PostMapping("/qna/{qnaId}")
+    public ResponseEntity<ApiResponse<CommentResponseDto>> createCommentToQna(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long qnaId,
+            @RequestBody @Valid CommentCreateDto commentRequest) {
+        commentRequest.setQnaId(qnaId); // 댓글이 속한 QnA ID 설정
+        CommentResponseDto newComment = commentService.createQnaComments(memberId, commentRequest);
         return ApiResponse.toResponseEntity(SuccessCode.CREATED, newComment);
     }
 
@@ -44,11 +53,20 @@ public class CommentController {
     }
 
     //댓글 삭제(소프트)
-    @DeleteMapping("/{commentId}")
+    @DeleteMapping("/post/{commentId}")
     public ResponseEntity<ApiResponse<String>> delete(
             @AuthenticationPrincipal Long memberId,
             @PathVariable Long commentId) {
-        commentService.delete(memberId, commentId);
+        commentService.deletePostComments(memberId, commentId);
+        return ApiResponse.toResponseEntity(SuccessCode.RESOURCE_DELETED, "댓글이 삭제되었습니다.");
+    }
+
+    //댓글 삭제(소프트)
+    @DeleteMapping("/qna/{commentId}")
+    public ResponseEntity<ApiResponse<String>> deleteQnaComment(
+            @AuthenticationPrincipal Long memberId,
+            @PathVariable Long commentId) {
+        commentService.deleteQnaComments(memberId, commentId);
         return ApiResponse.toResponseEntity(SuccessCode.RESOURCE_DELETED, "댓글이 삭제되었습니다.");
     }
 

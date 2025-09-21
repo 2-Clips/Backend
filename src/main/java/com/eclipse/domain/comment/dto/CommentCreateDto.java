@@ -12,6 +12,7 @@ import java.util.Set;
 @Builder
 public class CommentCreateDto {
     private Long postId;
+    private Long qnaId;
     private Long parentId;
     @NotBlank(message = "댓글 내용은 필수입니다.")
     private String content;

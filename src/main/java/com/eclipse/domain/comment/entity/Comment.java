@@ -2,6 +2,7 @@ package com.eclipse.domain.comment.entity;
 
 import com.eclipse.domain.member.entity.Member;
 import com.eclipse.domain.post.entity.Post;
+import com.eclipse.domain.qna.entity.Qna;
 import com.eclipse.global.entity.BaseEntity;
 import io.hypersistence.utils.hibernate.type.json.JsonType;
 import jakarta.persistence.*;
@@ -23,8 +24,12 @@ public class Comment extends BaseEntity {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "post_id", nullable = false)
+    @JoinColumn(name = "post_id")
     private Post post;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "qna_id")
+    private Qna qna;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "author_id", nullable = false)
