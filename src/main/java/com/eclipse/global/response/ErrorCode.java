@@ -22,7 +22,18 @@ public enum ErrorCode {
     INVALID_JWT_TOKEN(HttpStatus.UNAUTHORIZED,"AUTH_001", "유효하지 않은 JWT 토큰입니다."),
     MISSING_JWT_TOKEN(HttpStatus.UNAUTHORIZED,"AUTH_002", "쿠키에 accessToken이 존재하지 않습니다."),
 
-    POST_NOT_FOUND(HttpStatus.NOT_FOUND, "POST4041", "존재하지 않는 게시글입니다.");
+    QNA_NOT_FOUND(HttpStatus.NOT_FOUND, "QNA4041", "존재하지 않는 Q&A입니다."),
+
+    PARENT_NOT_FOUND(HttpStatus.NOT_FOUND, "PARENT4041", "존재하지 않는 부모 댓글입니다."),
+
+    COURSE_NOT_FOUND(HttpStatus.NOT_FOUND, "COURSE4041", "존재하지 않는 과목입니다."),
+
+    NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND, "NOTICE4041", "존재하지 않는 공지사항입니다."),
+
+    POST_NOT_FOUND(HttpStatus.NOT_FOUND, "POST4041", "존재하지 않는 게시글입니다."),
+    VIDEO_NOT_FOUND(HttpStatus.NOT_FOUND, "VIDEO4041", "존재하지 않는 영상입니다.");
+
+
 
     private final HttpStatus httpStatus;
     private final String code;
