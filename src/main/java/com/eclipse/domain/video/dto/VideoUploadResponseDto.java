@@ -18,6 +18,7 @@ public class VideoUploadResponseDto {
     private String description;
     private Integer weekNumber;
     private ProfessorInfo professor;
+    private Long courseId;
 
     @Getter
     public static class ProfessorInfo {
