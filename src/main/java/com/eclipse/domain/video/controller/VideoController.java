@@ -30,21 +30,29 @@ public class VideoController {
 
     private final VideoService videoService;
 
-    @PostMapping(value = "/upload", consumes = MULTIPART_FORM_DATA_VALUE)
-    public CompletableFuture<ResponseEntity<ApiResponse<VideoUploadResponseDto>>> uploadVideo(
+    @PostMapping(value = "/upload/{courseId}", consumes = MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<VideoUploadResponseDto>> uploadVideo(
             @AuthenticationPrincipal Long userId,
+            @PathVariable Long courseId,
             @RequestPart(value = "video", required = false) MultipartFile videoFile,
             @RequestPart("videoData") String videoDataJson) throws JsonProcessingException {
 
         VideoUploadRequestDto request = new ObjectMapper().readValue(videoDataJson, VideoUploadRequestDto.class);
-        return videoService.uploadVideo(request, videoFile, userId)
-                .thenApply(response -> ApiResponse.toResponseEntity(SuccessCode.OK, response));
+        // 비동기 작업을 기다린 후 결과 반환
+        VideoUploadResponseDto response = videoService.uploadVideo(request, videoFile, userId, courseId).join();
+        return ApiResponse.toResponseEntity(SuccessCode.OK, response);
     }
 
     @DeleteMapping("/{videoId}")
     public ResponseEntity<ApiResponse<Void>> deleteVideo(@AuthenticationPrincipal Long userId, @PathVariable Long videoId) {
         videoService.deleteVideo(videoId, userId);
-        return ApiResponse.toResponseEntity(SuccessCode.OK, null);
+        return ApiResponse.toResponseEntity(SuccessCode.RESOURCE_DELETED, null);
+    }
+
+    @GetMapping("/{videoId}")
+    public ResponseEntity<ApiResponse<VideoResponseDto>> getVideoById(@PathVariable Long videoId) {
+        VideoResponseDto video = videoService.getVideoById(videoId);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, video);
     }
 
     @GetMapping("/course/{courseId}")
