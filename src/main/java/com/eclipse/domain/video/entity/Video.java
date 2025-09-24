@@ -23,6 +23,8 @@ public class Video extends BaseEntity {
 
     private String title;
 
+    private String s3Id;
+
     private String url;
 
     private String description;

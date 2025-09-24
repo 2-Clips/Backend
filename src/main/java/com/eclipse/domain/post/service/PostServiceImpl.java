@@ -44,6 +44,15 @@ public class PostServiceImpl implements PostService {
     private final PostSearchRepositoryCustom postSearchRepositoryCustom;
 
     @Override
+    public Page<PostResponseDto> getHomeFeed(Long userId, Pageable pageable) {
+        Member member = memberRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException(ErrorCode.MEMBER_NOT_FOUND.getMessage()));
+
+        Page<PostDocument> postDocuments = postElasticSearchRepository.findAllByOrderByCreatedAtDesc(pageable);
+        return postDocuments.map(PostResponseDto::fromPostDocument);
+    }
+
+    @Override
     @Transactional
     public PostResponseDto createPost(PostCreateDto createDto, Long userId, List<MultipartFile> mediaFiles) {
         Member member = memberRepository.findById(userId)
@@ -255,7 +264,7 @@ public class PostServiceImpl implements PostService {
                         return CompletableFuture.<String>failedFuture(new RuntimeException("파일 업로드 실패" + e.getMessage()));
                     }
                 })
-                .collect(Collectors.toList());
+                .toList();
 
         return CompletableFuture.allOf(uploadFutures.toArray(new CompletableFuture[0]))
                 .thenApply(v -> uploadFutures.stream()

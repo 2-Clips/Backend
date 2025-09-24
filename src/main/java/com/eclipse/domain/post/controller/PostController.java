@@ -37,6 +37,13 @@ public class PostController {
     /*
      * TODO: 홈 화면 피드 목록 (팔로우 중인 회원의 PUBLIC 게시물, 인기 게시물 등)
      */
+    @GetMapping("/feed")
+    public ResponseEntity<ApiResponse<Page<PostResponseDto>>> getHomeFeed(
+            @AuthenticationPrincipal Long userId,
+            Pageable pageable) {
+        Page<PostResponseDto> feedPosts = postService.getHomeFeed(userId, pageable);
+        return ApiResponse.toResponseEntity(SuccessCode.OK, feedPosts);
+    }
 
     //게시물 등록
     @PostMapping(value = "/create", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

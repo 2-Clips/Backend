@@ -1,12 +1,15 @@
 server:
   port: 8080
+  tomcat:
+    max-http-form-post-size: -1  # (기본 2MB) 멀티파트(form) POST 최대 허용 크기 상향
+    max-swallow-size: -1        # 업로드 중 예외/중단시 버퍼로 삼키는 최대 크기 (-1: 무제한)
 
 spring:
   servlet:
     multipart:
       enabled: true
-      max-file-size: 30MB
-      max-request-size: 40MB
+      max-file-size: 1000MB
+      max-request-size: 1000MB
 
   datasource:
     url: jdbc:postgresql://localhost:5432/db
