@@ -48,6 +48,7 @@ public class Qna extends BaseEntity {
     private String s3Id;
 
     @OneToMany(mappedBy = "qna", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
     private List<Comment> comments = new ArrayList<>();
 
     @Column(nullable = false)

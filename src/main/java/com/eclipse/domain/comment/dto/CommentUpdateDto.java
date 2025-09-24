@@ -12,5 +12,6 @@ import java.util.Set;
 @Builder
 public class CommentUpdateDto {
     private String content;
+    @Builder.Default
     private Set<String> mentions = new HashSet<>();
 }

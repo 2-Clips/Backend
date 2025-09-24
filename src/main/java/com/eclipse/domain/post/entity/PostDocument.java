@@ -34,6 +34,7 @@ public class PostDocument {
     private String caption;
 
     @Field(type = FieldType.Keyword)
+    @Builder.Default
     private List<String> mediaItems = new ArrayList<>();
 
     @Field(type = FieldType.Keyword)
@@ -43,9 +44,11 @@ public class PostDocument {
     private Long authorId;
 
     @Field(type = FieldType.Keyword)
+    @Builder.Default
     private List<String> hashtags = new ArrayList<>();
 
     @Field(type = FieldType.Keyword)
+    @Builder.Default
     private List<String> mentions = new ArrayList<>();
 
     @Field(type = FieldType.Integer)

@@ -31,8 +31,9 @@ public class PostResponseDto {
     private Set<String> mentions;
     private Boolean commentsEnabled;
     private Boolean likesVisible;
+    private String writer;
     private LocalDateTime createdAt;
-    private LocalDateTime  updatedAt;
+    private LocalDateTime updatedAt;
 
     private AuthorDto author;
     private List<CommentDto> comments;

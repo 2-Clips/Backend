@@ -31,6 +31,7 @@ public class Post extends BaseEntity {
     private Member member;
 
     @OneToMany(mappedBy = "post", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
     private List<Comment> comments = new ArrayList<>();
 
     @Column(length = 100)
@@ -79,6 +80,7 @@ public class Post extends BaseEntity {
     private Set<String> mentions = new HashSet<>();
 
     @Column(nullable = false)
+    @Builder.Default
     private Boolean commentsEnabled = true;
 
     @Column(nullable = false)
