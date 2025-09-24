@@ -14,6 +14,7 @@ import java.util.concurrent.CompletableFuture;
 
 public interface PostService {
 
+    Page<PostResponseDto> getHomeFeed(Long userId, Pageable pageable);
     PostResponseDto createPost(PostCreateDto createRequestDto, Long userId, List<MultipartFile> mediaFiles);
     PostResponseDto updatePost(Long postId, PostUpdateDto dto, Long userId, List<MultipartFile> mediaFiles);
     void deletePost(Long postId, Long userId);

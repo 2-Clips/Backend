@@ -15,6 +15,16 @@ public interface PostElasticSearchRepository extends ElasticsearchRepository<Pos
     //특정 해시태그를 포함하는 게시물 검색
     List<PostDocument> findByHashtagsContaining(String hashtag);
 
+    //팔로우 중인 작성자들의 공개 범위의 삭제되지 않은 게시물들 조회
+    Page<PostDocument> findByAuthorNicknameInAndVisibilityAndDeletedFalseOrderByCreatedAtDesc(
+            List<String> authorNicknames,
+            VisibilityType visibility,
+            Pageable pageable);
+
+    //전체 페이징 조회
+    Page<PostDocument> findAllByOrderByCreatedAtDesc(Pageable pageable);
+
+
     //특정 작성자의 게시물들 검색 (본인의 게시물들 조회할 때 사용)
     Page<PostDocument> findByAuthorNicknameAndDeletedFalse(String nickname, Pageable pageable);
 
