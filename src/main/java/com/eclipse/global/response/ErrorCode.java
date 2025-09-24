@@ -22,6 +22,10 @@ public enum ErrorCode {
     INVALID_JWT_TOKEN(HttpStatus.UNAUTHORIZED,"AUTH_001", "유효하지 않은 JWT 토큰입니다."),
     MISSING_JWT_TOKEN(HttpStatus.UNAUTHORIZED,"AUTH_002", "쿠키에 accessToken이 존재하지 않습니다."),
 
+    SHORTS_NOT_FOUND(HttpStatus.NOT_FOUND, "SHORTS4041", "존재하지 않는 쇼츠입니다."),
+
+    SHORTS_CREATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "SHORTS5001", "쇼츠 생성에 실패했습니다."),
+
     QNA_NOT_FOUND(HttpStatus.NOT_FOUND, "QNA4041", "존재하지 않는 Q&A입니다."),
 
     PARENT_NOT_FOUND(HttpStatus.NOT_FOUND, "PARENT4041", "존재하지 않는 부모 댓글입니다."),
