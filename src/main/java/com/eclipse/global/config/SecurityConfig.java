@@ -12,6 +12,11 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+
+import java.util.Arrays;
 
 @Configuration
 @RequiredArgsConstructor
@@ -22,40 +27,46 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        return http
+        http
+                .cors(cors -> cors.configurationSource(corsConfigurationSource())) // CORS 설정 추가
                 .csrf(csrf -> csrf.disable()) // CSRF 비활성화 (JWT는 상태를 저장하지 않음)
-
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS) // 세션 사용 안함
                 )
-
                 .authorizeHttpRequests(auth -> auth
                         // 인증 없이 허용할 API 경로
                         .requestMatchers("/api/auth/logout").authenticated()
                         .requestMatchers("/api/members/check-email").permitAll()
                         .requestMatchers("/api/members/signup").permitAll()
-
                         .requestMatchers("/api/auth/me").authenticated()
                         .requestMatchers("/api/auth/login").permitAll()
                         .requestMatchers("/api/users/**").permitAll()
-
-
                         // 그 외 모든 요청은 인증 필요
                         .anyRequest().authenticated()
                 )
-
-                // 인증 실패 핸들러 등록
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(jwtAuthenticationEntryPoint)
                 )
+                .addFilterBefore(new com.eclipse.global.security.JwtAuthenticationFilter(jwtTokenProvider), UsernamePasswordAuthenticationFilter.class);
 
-                // 커스텀 JWT 인증 필터 등록 (기존 UsernamePasswordAuthenticationFilter 앞에)
-                .addFilterBefore(new com.eclipse.global.security.JwtAuthenticationFilter(jwtTokenProvider), UsernamePasswordAuthenticationFilter.class)
-
-                .build();
+        return http.build();
     }
 
-    // AuthenticationManager Bean 등록 (로그인 시 사용)
+    // CORS 설정 Bean
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration configuration = new CorsConfiguration();
+        // 프론트엔드 주소와, 에러로그에 찍힌 IP 주소를 명시적으로 허용
+        configuration.setAllowedOrigins(Arrays.asList("http://localhost:8082", "http://172.30.1.97"));
+        configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
+        configuration.setAllowedHeaders(Arrays.asList("*"));
+        configuration.setAllowCredentials(true);
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", configuration);
+        return source;
+    }
+
     @Bean
     public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
         return config.getAuthenticationManager();
