@@ -15,6 +15,7 @@ import com.eclipse.domain.post.repository.elasticsearch.PostElasticSearchReposit
 import com.eclipse.domain.post.repository.jpa.PostRepository;
 import com.eclipse.domain.post.repository.elasticsearch.PostSearchRepositoryCustom;
 import com.eclipse.domain.s3.service.S3AsyncService;
+import com.eclipse.domain.post.file.PostFileCleanup;
 import com.eclipse.global.response.ErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,28 +23,30 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ExecutionException;
 import org.springframework.web.multipart.MultipartFile;
 
-import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
 
 @Slf4j
 @Service
-@Transactional(readOnly = true)
 @RequiredArgsConstructor
 public class PostServiceImpl implements PostService {
 
+    private final PostFileCleanup fileCleanup;
     private final S3AsyncService s3AsyncService; // S3 비동기 업로드 서비스
     private final PostRepository postRepository;
     private final MemberRepository memberRepository;
     private final CommentRepository commentRepository;
     private final PostElasticSearchRepository postElasticSearchRepository;
     private final PostSearchRepositoryCustom postSearchRepositoryCustom;
+    private final PostWriteTransactions writes;
 
     @Override
+    @Transactional(readOnly = true)
     public Page<PostResponseDto> getHomeFeed(Long userId, Pageable pageable) {
         Member member = memberRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException(ErrorCode.MEMBER_NOT_FOUND.getMessage()));
@@ -53,110 +56,80 @@ public class PostServiceImpl implements PostService {
     }
 
     @Override
-    @Transactional
-    public PostResponseDto createPost(PostCreateDto createDto, Long userId, List<MultipartFile> mediaFiles) {
-        Member member = memberRepository.findById(userId)
-                .orElseThrow(() -> new IllegalArgumentException(ErrorCode.MEMBER_NOT_FOUND.getMessage()));
-
-        String s3Id = UUID.randomUUID().toString();
-
-        //S3 비동기 업로드
-        CompletableFuture<List<String>> uploadFuture = uploadFilesToS3(mediaFiles, s3Id);
-        List<String> uploadedUrls = uploadFuture.join();
-
-        Post post = Post.builder()
-                .member(member)
-                .title(createDto.getTitle())
-                .caption(createDto.getCaption())
-                .mediaItems(uploadedUrls)
-                .s3Id(s3Id)
-                .hashtags(createDto.getHashtags())
-                .mentions(createDto.getMentions())
-                .visibility(createDto.getVisibility())
-                .commentsEnabled(createDto.getCommentsEnabled())
-                .likesVisible(createDto.getLikesVisible() != null ? createDto.getLikesVisible() : true)
-                .build();
-
-        Post savedPost = postRepository.save(post);
-        PostDocument postDocument = PostDocument.from(savedPost);
-        postElasticSearchRepository.save(postDocument);
-
-        return PostResponseDto.from(savedPost);
+    public PostResponseDto createPost(PostCreateDto dto, Long userId, List<MultipartFile> mediaFiles) {
+        PostFileCleanup.requireNoTransaction();
+        long started = System.nanoTime();
+        var plan = writes.prepare(null, userId, count(mediaFiles));
+        PostWriteTransactions.Saved saved;
+        try {
+            upload(plan, mediaFiles, started);
+            saved = writes.create(plan, dto);
+        } catch (RuntimeException failure) {
+            fileCleanup.abandon(plan.tickets());
+            throw failure;
+        }
+        index(saved.document());
+        return saved.response();
     }
 
     @Override
-    @Transactional
     public PostResponseDto updatePost(Long postId, PostUpdateDto dto, Long userId, List<MultipartFile> mediaFiles) {
-        Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new IllegalArgumentException(ErrorCode.POST_NOT_FOUND.getMessage()));
-
-        if (!post.getMember().getId().equals(userId)) {
-            throw new IllegalArgumentException(ErrorCode.BAD_REQUEST.getMessage());
+        PostFileCleanup.requireNoTransaction();
+        long started = System.nanoTime();
+        var plan = writes.prepare(postId, userId, count(mediaFiles));
+        PostWriteTransactions.Saved saved;
+        try {
+            upload(plan, mediaFiles, started);
+            saved = writes.update(plan, dto);
+        } catch (RuntimeException failure) {
+            fileCleanup.abandon(plan.tickets());
+            throw failure;
         }
-
-        // 1) 기존 S3 파일은 무조건 선삭제
-        String folderPath = "post_images/" + postId + "/";
-        List<String> existingFileKeys = s3AsyncService.listFilesInFolder(folderPath);
-
-        CompletableFuture<Void> deleteFuture = existingFileKeys.isEmpty()
-                ? CompletableFuture.completedFuture(null)
-                : s3AsyncService.deleteFiles(existingFileKeys).exceptionally(ex -> {
-            // 로깅만 하고 흐름 계속
-            log.warn("S3 기존 이미지 삭제 실패: {}", ex.getMessage());
-            return null;
-        });
-
-        // 삭제 완료까지 대기 (업로드가 삭제 이후에만 진행되도록)
-        deleteFuture.join();
-
-        // 2) 업로드 파일이 있으면 재업로드, 없으면 mediaItems 비움(삭제 상태 유지)
-        if (mediaFiles != null && !mediaFiles.isEmpty()) {
-            // post.getS3Id() 사용 중이라면, null일 경우 대비해 생성
-            if (post.getS3Id() == null || post.getS3Id().isEmpty()) {
-                post.setS3Id(UUID.randomUUID().toString());
-            }
-            CompletableFuture<List<String>> uploadFuture = uploadFilesToS3(mediaFiles, post.getS3Id());
-            List<String> uploadedUrls = uploadFuture.join();
-            post.setMediaItems(uploadedUrls);
-        } else {
-            post.setMediaItems(Collections.emptyList());
-        }
-
-        // 3) dto 적용
-        if (dto != null) {
-            if (dto.getTitle() != null) post.setTitle(dto.getTitle());
-            if (dto.getCaption() != null) post.setCaption(dto.getCaption());
-            if (dto.getHashtags() != null) post.setHashtags(dto.getHashtags());
-            if (dto.getMentions() != null) post.setMentions(dto.getMentions());
-            if (dto.getVisibility() != null) post.setVisibility(dto.getVisibility());
-            if (dto.getCommentsEnabled() != null) post.setCommentsEnabled(dto.getCommentsEnabled());
-            if (dto.getLikesVisible() != null) post.setLikesVisible(dto.getLikesVisible());
-        }
-
-        Post updatedPost = postRepository.save(post);
-        postElasticSearchRepository.save(PostDocument.from(updatedPost));
-        return PostResponseDto.from(updatedPost);
+        saved.cleanupIds().forEach(fileCleanup::process);
+        index(saved.document());
+        return saved.response();
     }
 
-
-
     @Override
-    @Transactional
     public void deletePost(Long postId, Long userId) {
-        Post post = postRepository.findById(postId)
-                .orElseThrow(() -> new IllegalArgumentException(ErrorCode.POST_NOT_FOUND.getMessage()));
-
-        if (!post.getMember().getId().equals(userId)) {
-            throw new IllegalArgumentException(ErrorCode.BAD_REQUEST.getMessage());
+        PostFileCleanup.requireNoTransaction();
+        List<String> ids = writes.delete(postId, userId);
+        ids.forEach(fileCleanup::process);
+        try {
+            PostDocument document = postElasticSearchRepository.findByPostId(postId);
+            if (document != null) postElasticSearchRepository.delete(document);
+        } catch (RuntimeException failure) {
+            log.warn("DB 삭제 후 검색 문서 삭제 실패: postId={}", postId);
         }
+    }
 
-        postRepository.delete(post);
-
-        //ElasticSearch 문서 삭제
-        PostDocument postDocument = postElasticSearchRepository.findByPostId(postId);
-        if (postDocument != null) {
-            postElasticSearchRepository.delete(postDocument);
+    private void upload(PostWriteTransactions.Plan plan, List<MultipartFile> files, long started) {
+        if (plan.tickets().isEmpty()) return;
+        long deadline = started + TimeUnit.MILLISECONDS.toNanos(fileCleanup.policy().getUploadTimeoutMs());
+        for (int i = 0; i < plan.tickets().size(); i++) {
+            var ticket = plan.tickets().get(i);
+            try {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) throw new java.util.concurrent.TimeoutException("전체 업로드 시간 예산 초과");
+                MultipartFile file = files.get(i);
+                byte[] bytes = file.getBytes();
+                remaining = deadline - System.nanoTime();
+                if (remaining <= 0) throw new java.util.concurrent.TimeoutException("파일 읽기 후 시간 예산 초과");
+                String url = s3AsyncService.uploadFile(ticket.key(), bytes, file.getContentType()).get(remaining, TimeUnit.NANOSECONDS);
+                if (!ticket.url().equals(url)) throw new IllegalStateException("저장소 응답의 객체 URL이 계획과 일치하지 않습니다");
+            } catch (InterruptedException failure) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("파일 업로드 대기 중단", failure);
+            } catch (IOException | ExecutionException | java.util.concurrent.TimeoutException failure) {
+                throw new IllegalStateException("파일 업로드 실패 또는 결과 불명", failure);
+            }
         }
+    }
+
+    private static int count(List<MultipartFile> files) { return files == null ? 0 : files.size(); }
+    private void index(PostDocument document) {
+        try { postElasticSearchRepository.save(document); }
+        catch (RuntimeException failure) { log.warn("DB 커밋 후 검색 색인 실패: postId={}", document.getPostId()); }
     }
 
     /**
@@ -164,6 +137,7 @@ public class PostServiceImpl implements PostService {
      * 특정 사용자의
      */
     @Override
+    @Transactional(readOnly = true)
     public Page<PostResponseDto> getPostsByMember(Long userId, Long memberId, Pageable pageable) {
         Member member = memberRepository.findById(memberId)
                 .orElseThrow(() -> new IllegalArgumentException(ErrorCode.MEMBER_NOT_FOUND.getMessage()));
@@ -211,29 +185,34 @@ public class PostServiceImpl implements PostService {
 
     //검색 메서드
     @Override
+    @Transactional(readOnly = true)
     public Page<PostResponseDto> searchPosts(String keyword, Pageable pageable) {
         Page<PostDocument> postDocuments = postSearchRepositoryCustom.searchPosts(keyword, pageable);
         return postDocuments.map(PostResponseDto::fromPostDocument);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<PostResponseDto> advancedSearch(PostSearchCriteria criteria, Pageable pageable) {
         Page<PostDocument> postDocuments = postSearchRepositoryCustom.searchWithFilters(criteria, pageable);
         return postDocuments.map(PostResponseDto::fromPostDocument);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<PostResponseDto> searchPopularPosts(Integer minLikes, Integer minComments, Integer minViews, Pageable pageable) {
         Page<PostDocument> postDocuments = postSearchRepositoryCustom.searchPopularPosts(minLikes, minComments, minViews, pageable);
         return postDocuments.map(PostResponseDto::fromPostDocument);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<String> suggestHashtags(String prefix, int size) {
         return postSearchRepositoryCustom.suggestHashtags(prefix, size);
     }
 
     @Override
+    @Transactional(readOnly = true)
     public List<PostResponseDto> findSimilarPosts(Long postId, int size) {
         Post post = postRepository.findById(postId)
                 .orElseThrow(() -> new IllegalArgumentException(ErrorCode.POST_NOT_FOUND.getMessage()));
@@ -249,27 +228,10 @@ public class PostServiceImpl implements PostService {
         return postSearchRepositoryCustom.getTrendingHashtags(size);
     }
 
+    /** 단독 업로드는 참조 채택 프로토콜을 우회하므로 더 이상 허용하지 않는다. HTTP API에는 노출되지 않는다. */
+    @Deprecated
     @Override
-    public CompletableFuture<List<String>> uploadFilesToS3(List<MultipartFile> mediaFiles, String s3Id) {
-        if(mediaFiles == null || mediaFiles.isEmpty()) {
-            return CompletableFuture.completedFuture(new ArrayList<>());
-        }
-
-        List<CompletableFuture<String>> uploadFutures = mediaFiles.stream()
-                .map(file -> {
-                    String fileName = "post_images/" + s3Id + "/" + System.currentTimeMillis() + "_" + file.getOriginalFilename();
-                    try{
-                        return s3AsyncService.uploadFile(fileName, file.getBytes(), file.getContentType());
-                    } catch (IOException e){
-                        return CompletableFuture.<String>failedFuture(new RuntimeException("파일 업로드 실패" + e.getMessage()));
-                    }
-                })
-                .toList();
-
-        return CompletableFuture.allOf(uploadFutures.toArray(new CompletableFuture[0]))
-                .thenApply(v -> uploadFutures.stream()
-                    .map(CompletableFuture::join)
-                    .toList()
-                );
+    public CompletableFuture<List<String>> uploadFilesToS3(List<MultipartFile> files, String s3Id) {
+        throw new UnsupportedOperationException("게시글 등록/수정의 업로드 계획을 사용해야 합니다");
     }
 }

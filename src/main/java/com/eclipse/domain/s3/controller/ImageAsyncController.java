@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 @RestController
@@ -51,7 +52,13 @@ public class ImageAsyncController {
      */
     @DeleteMapping("/delete")
     public CompletableFuture<ResponseEntity<S3ResponseDto>> deleteImage(@RequestParam("fileName") String fileName) {
-        return s3AsyncService.deleteFile(fileName)
+        // 이 API로 업로드한 루트 파일만 처리한다. 게시글 등 관리 경로의 삭제는 소유 서비스가 맡는다.
+        if (fileName.isBlank() || fileName.contains("/") || fileName.contains("\\")) {
+            return CompletableFuture.completedFuture(ResponseEntity.status(403).body(
+                    S3ResponseDto.builder().message("관리되는 파일은 해당 리소스 API에서 삭제해야 합니다.")
+                            .fileName(fileName).build()));
+        }
+        return s3AsyncService.deleteFiles(List.of(fileName))
                 .thenApply(voidRes -> ResponseEntity.ok(
                         S3ResponseDto.builder()
                                 .message("File deleted successfully")

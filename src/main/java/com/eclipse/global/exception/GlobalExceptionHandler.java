@@ -10,6 +10,13 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
+    @ExceptionHandler(org.springframework.dao.OptimisticLockingFailureException.class)
+    public ResponseEntity<Object> handleOptimisticConflict(org.springframework.dao.OptimisticLockingFailureException e) {
+        ErrorCode errorCode = ErrorCode.POST_CONFLICT;
+        return ResponseEntity.status(errorCode.getHttpStatus())
+                .body(ApiResponse.onFailure(errorCode.getCode(), errorCode.getMessage(), null));
+    }
+
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<Object> handleApiException(ApiException e) {
         ErrorCode errorCode = e.getErrorCode();

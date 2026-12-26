@@ -34,6 +34,7 @@ public enum ErrorCode {
 
     NOTICE_NOT_FOUND(HttpStatus.NOT_FOUND, "NOTICE4041", "존재하지 않는 공지사항입니다."),
 
+    POST_CONFLICT(HttpStatus.CONFLICT, "POST4091", "게시글이 변경되었습니다. 다시 조회한 후 수정해 주세요."),
     POST_NOT_FOUND(HttpStatus.NOT_FOUND, "POST4041", "존재하지 않는 게시글입니다."),
     VIDEO_NOT_FOUND(HttpStatus.NOT_FOUND, "VIDEO4041", "존재하지 않는 영상입니다.");
 

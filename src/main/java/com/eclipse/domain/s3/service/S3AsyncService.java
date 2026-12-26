@@ -8,6 +8,7 @@ import software.amazon.awssdk.services.s3.S3AsyncClient;
 import software.amazon.awssdk.services.s3.model.*;
 
 import java.nio.ByteBuffer;
+import java.util.Optional;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -128,6 +129,30 @@ public class S3AsyncService {
                 .build();
 
         return s3AsyncClient.deleteObjects(deleteRequest)
-                .thenApply(response -> null);
+                .thenApply(response -> {
+                    var failures = response.errors().stream()
+                            .filter(error -> !"NoSuchKey".equals(error.code())).toList();
+                    if (!failures.isEmpty()) {
+                        boolean accessDenied = failures.stream().anyMatch(error -> "AccessDenied".equals(error.code()));
+                        throw S3Exception.builder().statusCode(accessDenied ? 403 : 500)
+                                .message("객체 삭제 응답에 실패 항목이 있습니다").build();
+                    }
+                    return null;
+                });
     }
+
+    public String publicUrlForKey(String key) {
+        return "https://" + bucketName + ".s3.amazonaws.com/" + key;
+    }
+
+    /** 설정된 버킷과 소유 폴더에 속한 정확한 키만 허용한다. 외부 URL은 정리하지 않는다. */
+    public Optional<String> ownedPostKey(String url, String s3Id) {
+        if (url == null || s3Id == null || !s3Id.matches("[A-Za-z0-9-]+")) return Optional.empty();
+        String prefix = publicUrlForKey("post_images/" + s3Id + "/");
+        if (!url.startsWith(prefix) || url.length() == prefix.length()) return Optional.empty();
+        String key = url.substring(publicUrlForKey("").length());
+        if (key.contains("..") || key.contains("?") || key.contains("#") || key.contains("%")) return Optional.empty();
+        return Optional.of(key);
+    }
+
 }
