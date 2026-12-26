@@ -1,5 +1,4 @@
 package com.eclipse.verification;
-import com.eclipse.baseline.*;
 
 import com.eclipse.domain.post.entity.Post;
 import com.eclipse.domain.member.entity.Member;
@@ -33,9 +32,8 @@ final class PgHarness implements AutoCloseable {
     record Seed(Long postId, Long memberId, String url) { }
     final String schema;
     final boolean dropOnClose;
-    final boolean split;
     final HikariDataSource pool;
-    final MeasuredDataSource ds;
+    final TransactionTrackingDataSource ds;
     final JdbcTemplate jdbc, monitor;
     final LocalContainerEntityManagerFactoryBean factory;
     final EntityManagerFactory emf;
@@ -47,17 +45,14 @@ final class PgHarness implements AutoCloseable {
     final FileCleanupWorker worker;
     final ControlledStorage storage = new ControlledStorage();
     final PostService service;
-    final ReadProbeService reader;
     volatile Consumer<Post> afterFind;
 
     PgHarness(String url, String username, String password, int size) {
-        this(url, username, password, size, "v_" + UUID.randomUUID().toString().replace("-", ""), true, true);
+        this(url, username, password, size, "files_" + UUID.randomUUID().toString().replace("-", ""), true, true);
     }
     PgHarness(String url, String username, String password, int size, String schema, boolean create, boolean dropOnClose) {
-        this(url,username,password,size,schema,create,dropOnClose,false);
-    }
-    PgHarness(String url,String username,String password,int size,String schema,boolean create,boolean dropOnClose,boolean split) {
-        this.schema = schema; this.dropOnClose = dropOnClose; this.split=split;
+        this.schema = schema;
+        this.dropOnClose = dropOnClose;
         monitor = new JdbcTemplate(new DriverManagerDataSource(url, username, password));
         if (create) monitor.execute("create schema " + schema);
         HikariConfig config = new HikariConfig();
@@ -65,18 +60,14 @@ final class PgHarness implements AutoCloseable {
         config.setSchema(schema); config.setMaximumPoolSize(size); config.setMinimumIdle(size);
         config.setConnectionTimeout(3000); config.setPoolName(schema);
         config.addDataSourceProperty("ApplicationName", schema);
-        pool = new HikariDataSource(config); ds = new MeasuredDataSource(pool); jdbc = new JdbcTemplate(ds);
+        pool = new HikariDataSource(config); ds = new TransactionTrackingDataSource(pool); jdbc = new JdbcTemplate(ds);
         factory = new LocalContainerEntityManagerFactoryBean(); factory.setDataSource(ds);
         factory.setPackagesToScan("com.eclipse.domain", "com.eclipse.global.entity");
         factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         factory.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto", create ? "create" : "validate", "hibernate.default_schema", schema,
                 "hibernate.physical_naming_strategy", "org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy"));
-        if (!split) factory.setPersistenceUnitPostProcessors(unit -> {
-            unit.getManagedClassNames().remove(FileCleanupTask.class.getName());
-            unit.addManagedClassName(LockedFileCleanupTask.class.getName());
-        });
         factory.afterPropertiesSet(); emf = factory.getObject();
-        if (split) {
+        {
             // Boot 감사 설정을 띄우지 않는 격리 환경에서 create SQL에 필요한 시각을 공급한다.
             var registry=emf.unwrap(org.hibernate.engine.spi.SessionFactoryImplementor.class).getServiceRegistry()
                     .getService(org.hibernate.event.service.spi.EventListenerRegistry.class);
@@ -102,26 +93,17 @@ final class PgHarness implements AutoCloseable {
             } catch (InvocationTargetException failure) { throw failure.getCause(); }
         });
         members = repos.getRepository(MemberRepository.class);
-        cleanup = split ? new PostFileCleanup(jdbc, storage, posts, manager) : new LockedPostFileCleanup(jdbc, storage, posts, manager); worker = new FileCleanupWorker(cleanup);
-        storage.measured = ds;
+        cleanup = new PostFileCleanup(jdbc, storage, posts, manager); worker = new FileCleanupWorker(cleanup);
+        storage.transactions = ds;
         // 외부 검색만 격리한다. SQL 저장소는 모두 실제 Spring Data JPA 구현이다.
         PostElasticSearchRepository search = (PostElasticSearchRepository) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{PostElasticSearchRepository.class},
                 (p, m, a) -> m.getName().equals("save") ? a[0] : null);
         PostSearchRepositoryCustom searchCustom = (PostSearchRepositoryCustom) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{PostSearchRepositoryCustom.class}, (p,m,a) -> null);
-        Object target = split
-                ? new PostServiceImpl(cleanup, storage, posts, members, repos.getRepository(CommentRepository.class), search, searchCustom,
-                    new PostWriteTransactions(posts,members,cleanup,manager,em))
-                : new LockedPostServiceImpl(cleanup,storage,posts,members,repos.getRepository(CommentRepository.class),search,searchCustom);
+        Object target = new PostServiceImpl(cleanup, storage, posts, members, repos.getRepository(CommentRepository.class), search, searchCustom,
+                    new PostWriteTransactions(posts,members,cleanup,manager,em));
         ProxyFactory proxy = new ProxyFactory(target); proxy.addAdvice(new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
         service = (PostService) proxy.getProxy();
-        ProxyFactory readProxy = new ProxyFactory(new ReadProbeService(posts));
-        readProxy.addAdvice(new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
-        reader = (ReadProbeService) readProxy.getProxy();
-        // 실험 전에 모든 물리 연결을 실제로 빌려 워밍업한다.
-        List<java.sql.Connection> warm = new ArrayList<>();
-        try { for (int i=0; i<size; i++) warm.add(pool.getConnection()); for (var c:warm) c.close(); }
-        catch (java.sql.SQLException failure) { throw new RuntimeException(failure); }
-        ds.events.clear();
+
     }
     Seed seed() {
         return new TransactionTemplate(manager).execute(status -> {
@@ -141,7 +123,6 @@ final class PgHarness implements AutoCloseable {
         for(int i=0;i<files;i++) media.add(new MockMultipartFile("media", "same.png", "image/png", new byte[]{1}));
         return service.updatePost(seed.postId, dto, seed.memberId, media);
     }
-    PostResponseDto read(Seed seed) { return reader.read(seed.postId); }
     String task(String suffix) {
         String id = UUID.randomUUID().toString(); String key = "post_images/"+UUID.randomUUID()+"/"+suffix;
         String url = storage.publicUrlForKey(key); storage.objects.add(url);
@@ -153,16 +134,12 @@ final class PgHarness implements AutoCloseable {
     Set<String> refs() {
         return new HashSet<>(jdbc.queryForList("select jsonb_array_elements_text(media_items) from post",String.class));
     }
-    int pid() { return jdbc.queryForObject("select pg_backend_pid()",Integer.class); }
     TransactionTemplate tx() { return new TransactionTemplate(manager); }
     void validateSchema() {
         var validator = new LocalContainerEntityManagerFactoryBean(); validator.setDataSource(ds);
         validator.setPackagesToScan("com.eclipse.domain", "com.eclipse.global.entity"); validator.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
         validator.setJpaPropertyMap(Map.of("hibernate.hbm2ddl.auto","validate","hibernate.default_schema",schema,
                 "hibernate.physical_naming_strategy","org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy"));
-        if (!split) validator.setPersistenceUnitPostProcessors(unit -> {
-            unit.getManagedClassNames().remove(FileCleanupTask.class.getName());unit.addManagedClassName(LockedFileCleanupTask.class.getName());
-        });
         validator.afterPropertiesSet(); validator.destroy();
     }
     @Override public void close() {

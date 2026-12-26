@@ -4,11 +4,11 @@ import java.nio.file.*;
 import java.util.*;
 
 /** PostgreSQL 컨테이너와 파일 디렉터리는 그대로 두고 애플리케이션 JVM만 종료한다. */
-public class SplitCrashProbe {
+public class FileRecoveryCrashProbe {
     public static void main(String[] args) throws Exception {
         Properties config=new Properties();try(var in=Files.newInputStream(Path.of(args[0]))){config.load(in);}
         String stage=args[2];
-        try(var h=new PgHarness(config.getProperty("url"),config.getProperty("username"),config.getProperty("password"),5,config.getProperty("schema"),!stage.equals("recover"),false,true)){
+        try(var h=new PgHarness(config.getProperty("url"),config.getProperty("username"),config.getProperty("password"),5,config.getProperty("schema"),!stage.equals("recover"),false)){
             h.storage.directory=Path.of(args[1]);Files.createDirectories(h.storage.directory);
             if(stage.equals("recover")){h.worker.recover();return;}
             if(stage.equals("before-put")||stage.equals("after-put")||stage.equals("after-commit")){
@@ -27,5 +27,5 @@ public class SplitCrashProbe {
             throw new IllegalStateException("HALT_NOT_REACHED");
         }
     }
-    static void halt(int exit){System.out.println("SPLIT_CRASH_EXIT "+exit);System.out.flush();Runtime.getRuntime().halt(exit);}
+    static void halt(int exit){System.out.println("FILE_RECOVERY_EXIT "+exit);System.out.flush();Runtime.getRuntime().halt(exit);}
 }

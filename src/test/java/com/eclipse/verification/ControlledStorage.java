@@ -10,48 +10,43 @@ import java.nio.file.*;
 final class ControlledStorage extends S3AsyncService implements AutoCloseable {
     final Set<String> objects = ConcurrentHashMap.newKeySet();
     final ExecutorService io = Executors.newCachedThreadPool();
-    final AtomicInteger deleteFailures = new AtomicInteger();
-    final AtomicInteger deleting = new AtomicInteger(), maxDeleting = new AtomicInteger(), deleteCalls = new AtomicInteger();
-    final Set<Integer> putPids = ConcurrentHashMap.newKeySet();
+    final AtomicInteger deleteCalls = new AtomicInteger();
     volatile long putDelayMs, deleteDelayMs;
     volatile boolean failDelete, failPut;
     volatile RuntimeException deleteException;
     volatile Runnable beforePut, afterPut, afterDelete;
     volatile Path directory;
-    volatile MeasuredDataSource measured;
+    volatile TransactionTrackingDataSource transactions;
     ControlledStorage() { super(null); }
     @Override public String publicUrlForKey(String key) { return "https://verification.invalid/" + key; }
     @Override public CompletableFuture<String> uploadFile(String key, byte[] bytes, String contentType) {
         if (beforePut != null) beforePut.run();
-        int boundPid=measured==null?-1:measured.boundPid();
-        if (measured != null) measured.event("PUT_START", boundPid, 0, 0);
+        int boundPid=transactions==null?-1:transactions.boundPid();
+        if (transactions != null) transactions.event("PUT_START", boundPid);
         return CompletableFuture.supplyAsync(() -> {
             pause(putDelayMs);
             if (failPut) throw new IllegalStateException("CONTROLLED_PUT_FAILURE");
             objects.add(publicUrlForKey(key));
             write(key, bytes);
             if (afterPut != null) afterPut.run();
-            if (measured != null) measured.event("PUT_FINISH", boundPid, 0, 0);
+            if (transactions != null) transactions.event("PUT_FINISH", boundPid);
             return publicUrlForKey(key);
         }, io);
     }
     @Override public CompletableFuture<Void> deleteFiles(List<String> keys) {
-        int boundPid=measured==null?-1:measured.boundPid();
-        if (measured != null) measured.event("DELETE_START", boundPid, 0, 0);
+        int boundPid=transactions==null?-1:transactions.boundPid();
+        if (transactions != null) transactions.event("DELETE_START", boundPid);
         return CompletableFuture.runAsync(() -> {
-            int active = deleting.incrementAndGet(); maxDeleting.accumulateAndGet(active, Math::max);
-            try {
                 deleteCalls.incrementAndGet(); pause(deleteDelayMs);
-                if (deleteException != null) {deleteFailures.incrementAndGet();throw deleteException;}
-                if (failDelete) { deleteFailures.incrementAndGet(); if(measured!=null)measured.event("DELETE_FAIL",boundPid,0,0); throw new IllegalStateException("CONTROLLED_DELETE_FAILURE"); }
+                if (deleteException != null) {throw deleteException;}
+                if (failDelete) {  if(transactions!=null)transactions.event("DELETE_FAIL",boundPid); throw new IllegalStateException("CONTROLLED_DELETE_FAILURE"); }
                 for (String key : keys) {
                     objects.remove(publicUrlForKey(key));
                     if (directory != null) try { Files.deleteIfExists(directory.resolve(key)); }
                     catch (java.io.IOException failure) { throw new RuntimeException(failure); }
                 }
                 if (afterDelete != null) afterDelete.run();
-                if (measured != null) measured.event("DELETE_FINISH", boundPid, 0, 0);
-            } finally { deleting.decrementAndGet(); }
+                if (transactions != null) transactions.event("DELETE_FINISH", boundPid);
         }, io);
     }
     void write(String key, byte[] bytes) {
