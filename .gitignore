@@ -38,3 +38,17 @@ out/
 
 **/application.yml
 .env
+
+# 개인 설정과 공개 대상이 아닌 실행 산출물
+.env.*
+!.env.example
+/src/main/java/com/eclipse/global/config/DummyDataInitializer.java
+/docs/file-consistency/**/logs/
+/docs/file-consistency/**/metrics/
+/docs/file-consistency/**/baseline/
+/docs/file-consistency/**/scripts/build_review_zip.py
+/docs/file-consistency/**/*.zip
+/docs/file-consistency/**/*.diff
+/docs/file-consistency/**/__pycache__/
+
+.DS_Store

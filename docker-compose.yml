@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: eclipse
       POSTGRES_USER: user
-      POSTGRES_PASSWORD: 12345678
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       POSTGRES_INITDB_ARGS: "--encoding=UTF8"
     ports:
       - "5432:5432"
@@ -94,7 +94,7 @@ services:
       # DB 연결 정보 (컨테이너 내부 통신)
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/eclipse
       SPRING_DATASOURCE_USERNAME: user
-      SPRING_DATASOURCE_PASSWORD: 12345678
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
 
       # Redis 연결 정보
       SPRING_DATA_REDIS_HOST: redis
@@ -104,7 +104,7 @@ services:
       SPRING_ELASTICSEARCH_URIS: http://elasticsearch:9200
 
       # JPA 설정
-      SPRING_JPA_HIBERNATE_DDL_AUTO: update
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
       SPRING_JPA_SHOW_SQL: true
 
       # JVM 메모리 설정
@@ -126,8 +126,8 @@ services:
     image: dpage/pgadmin4:latest
     container_name: eclipse-pgadmin
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@eclipse.com
-      PGADMIN_DEFAULT_PASSWORD: admin123
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:?Set PGADMIN_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:?Set PGADMIN_PASSWORD}
     ports:
       - "8081:80"
     volumes:

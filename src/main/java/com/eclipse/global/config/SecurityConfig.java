@@ -3,6 +3,7 @@ package com.eclipse.global.config;
 import com.eclipse.global.security.JwtAuthenticationEntryPoint;
 import com.eclipse.global.security.JwtTokenProvider;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -52,12 +53,15 @@ public class SecurityConfig {
         return http.build();
     }
 
+    @Value("${app.cors.allowed-origins:http://localhost:8082}")
+    private String allowedOrigins;
+
     // CORS 설정 Bean
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        // 프론트엔드 주소와, 에러로그에 찍힌 IP 주소를 명시적으로 허용
-        configuration.setAllowedOrigins(Arrays.asList("http://localhost:8082", "http://172.30.1.97"));
+        // 배포 환경의 허용 출처는 외부 설정으로 주입한다.
+        configuration.setAllowedOrigins(Arrays.stream(allowedOrigins.split(",")).map(String::trim).filter(s -> !s.isEmpty()).toList());
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         configuration.setAllowedHeaders(Arrays.asList("*"));
         configuration.setAllowCredentials(true);
